@@ -221,7 +221,7 @@ DOC="$STAGE/usr/share/doc/szukaj-cpu"
 install -d "$OPT/tools" "$OPT/ntfy" "$STAGE/usr/bin" "$STAGE/usr/lib/systemd/system" "$DOC" "$STAGE/DEBIAN"
 
 install -m 755 "$ROOT/src/run.py"                   "$OPT/run.py"
-(cd "$ROOT/src" && find szukaj_cpu -type f \( -name '*.py' -o -name '*.html' \) -print0 |
+(cd "$ROOT/src" && find szukaj_cpu -type f \( -name '*.py' -o -name '*.html' -o -name '*.png' \) -print0 |
     while IFS= read -r -d '' f; do install -D -m 644 "$f" "$OPT/$f"; done)
 install -m 644 "$ROOT/config/szukaj_cpu.toml"       "$OPT/szukaj_cpu.toml.example"
 install -m 644 "$ROOT/requirements.txt"             "$OPT/requirements.txt"

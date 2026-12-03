@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import tomllib
@@ -28,6 +29,10 @@ ADMIN_HTML = (_HERE / "area.html").read_text(encoding="utf-8")
 CONFIG_HTML = (_HERE / "config.html").read_text(encoding="utf-8")
 REC_HTML = (_HERE / "nagrania.html").read_text(encoding="utf-8")
 LIVE_HTML = (_HERE / "live.html").read_text(encoding="utf-8")
+ICON = (_HERE / "icon.png").read_bytes()
+# Safari (i inne) pobiera ikonę strony osobno, BEZ danych logowania – odpowiedź 401 z WWW-Authenticate
+# wywoływała ponowne okno logowania na każdej stronie panelu. Ikona jest więc publiczna.
+ICON_RE = re.compile(r"^/(favicon\.(ico|png)|apple-touch-icon[\w.-]*\.png)$")
 
 
 def homekit_view(hk, cfg):
@@ -210,7 +215,21 @@ def start_http(cfg, cams=(), det=None, gallery=None, g2r=None, hk=None):
                 log.info("Restart usługi po zmianie konfiguracji")
                 threading.Timer(0.5, STOP.set).start()
 
+        def _icon(self):
+            if not ICON_RE.match(urllib.parse.urlparse(self.path).path):
+                return False
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(ICON)))
+            self.send_header("Cache-Control", "public, max-age=604800")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(ICON)
+            return True
+
         def do_HEAD(self):
+            if self._icon():
+                return
             if self._gate():
                 return
             if urllib.parse.urlparse(self.path).path.startswith("/rec/"):
@@ -230,6 +249,8 @@ def start_http(cfg, cams=(), det=None, gallery=None, g2r=None, hk=None):
             send_file(self, p, download="dl=1" in u.query)
 
         def do_GET(self):
+            if self._icon():
+                return
             u = urllib.parse.urlparse(self.path)
             if u.path == "/api/live/ws":                  # WebSocket podglądu – dostęp tokenem
                 q = urllib.parse.parse_qs(u.query)

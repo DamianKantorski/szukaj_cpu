@@ -95,7 +95,7 @@ class Gallery:
         refresh = f'<meta http-equiv="refresh" content="{self.cfg.odswiezanie}">' if self.cfg.odswiezanie else ""
         now = datetime.now().strftime(TS_FMT)
         page = f"""<!doctype html><html lang="pl"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">{refresh}
+<link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1">{refresh}
 <title>Wykrycia na kamerach</title>
 <style>
 body{{font-family:system-ui,sans-serif;margin:16px;background:#111;color:#ddd}}
