@@ -13,7 +13,7 @@ import subprocess
 import time
 from datetime import datetime, timedelta
 
-from .common import NAME_DATE, STOP, log
+from .common import FILE_TS, NAME_DATE, STOP, log
 
 
 def low_prio():
@@ -31,6 +31,23 @@ def file_start(p):
         return datetime.strptime(f"{m.group(1)}T{m.group(2)}-{m.group(3)}-{m.group(4)}", "%Y-%m-%dT%H-%M-%S")
     except ValueError:
         return None
+
+
+def free_name(dst):
+    """Wolna nazwa pliku nagrania. Przy zmianie czasu na zimowy godzina 2:00–3:00 trwa dwa razy i nazwy
+    się powtarzają – kolejny plik dostaje nazwę o sekundę późniejszą, zamiast zastąpić poprzedni."""
+    t = file_start(dst)
+    while t is not None and dst.exists():
+        t += timedelta(seconds=1)
+        dst = dst.with_name(t.strftime(FILE_TS) + dst.suffix)
+    return dst
+
+
+def mtime(p):
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def check_writable(d):
@@ -58,6 +75,10 @@ class Recorder:
     def __init__(self, cfg, cams):
         self.cfg = cfg
         self.cams = [c for c in cams if c.record]
+        # kamery z wyłączonym nagrywaniem (record = false), które szukaj_cpu wcześniej nagrywał (jest katalog
+        # .nagrywanie) – ich stare pliki nadal podlegają retencji. Pozostałych katalogów nie ruszamy:
+        # może w nich nagrywać Shinobi. [recording] enabled = false wyłącza też retencję.
+        self.idle = [c for c in cams if cfg.rec and not c.record and c.staging is not None and c.staging.is_dir()]
         self.pre = low_prio()
         self.last_retention = 0.0
 
@@ -96,7 +117,8 @@ class Recorder:
             STOP.wait(15)
 
     def finalize(self, cam, all_files=False):
-        files = sorted(cam.staging.glob("*.mp4"))
+        # wg czasu zapisu, nie nazwy: po zmianie czasu na zimowy nowszy plik ma wcześniejszą godzinę w nazwie
+        files = sorted(cam.staging.glob("*.mp4"), key=mtime)
         running = cam.rec_proc is not None and cam.rec_proc.poll() is None
         if running and not all_files:
             files = files[:-1]                       # najnowszy jest właśnie zapisywany
@@ -107,7 +129,7 @@ class Recorder:
                 size = f.stat().st_size
             except OSError:
                 continue
-            dst = cam.record_dir / f.name
+            dst = free_name(cam.record_dir / f.name)
             if size < 64 * 1024:                     # pusty / urwany po starcie – bezużyteczny
                 f.unlink(missing_ok=True)
                 continue
@@ -126,7 +148,7 @@ class Recorder:
 
     def recordings(self):
         out = []
-        for cam in self.cams:
+        for cam in self.cams + self.idle:
             for p in cam.record_dir.glob("*.mp4"):
                 t = file_start(p)
                 if t:
@@ -161,7 +183,7 @@ class Recorder:
                 pass
         if removed:
             log.info("Nagrania: usunięto %d starych plików (%.1f GB); wolne: %.0f GB", removed, freed / 1e9,
-                     self.free(self.cams[0].record_dir) / 1e9 if self.cams else 0)
+                     self.free(files[0][1].record_dir) / 1e9)
 
     @staticmethod
     def free(d):

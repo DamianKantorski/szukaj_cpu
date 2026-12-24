@@ -47,6 +47,17 @@ def on_detections(cfg, cam, t, frame, dets):
         shinobi_event(cfg, cam, frame, dets)
 
 
+def close_expired(cfg, cam, t, gallery, clipper):
+    """Zamknij zdarzenie, jeśli do chwili t minęło event_gap. Wywoływane także przed analizą nowej
+    klatki – inaczej wykrycie tuż po upływie event_gap nadpisałoby niezapisane zdarzenie."""
+    if cam.event is None or t - cam.event["end"] <= cfg.gap:
+        return
+    try:
+        close_event(cfg, cam, gallery, clipper)
+    except Exception:                 # np. pełny dysk – nie przerywaj analizy i nagrywania
+        log.exception("[%s] błąd zapisu zdarzenia", cam.name)
+
+
 def close_event(cfg, cam, gallery, clipper):
     ev, cam.event = cam.event, None
     if ev is None or ev["hits"] < cfg.min_hits:

@@ -30,6 +30,8 @@ class Gallery:
         self.cfg = cfg
         self.dir = cfg.galeria
         self.lock = threading.Lock()
+        # zapis plików z kilku wątków (pętla główna, klipy) – wspólne pliki tymczasowe
+        self.io_lock = threading.RLock()
         try:
             for sub in ("miniatury", "klipy", "pelne"):
                 (self.dir / sub).mkdir(parents=True, exist_ok=True)
@@ -52,6 +54,10 @@ class Gallery:
         self.save()
 
     def save(self):
+        with self.io_lock:
+            self._save()
+
+    def _save(self):
         with self.lock:
             rows = list(self.rows)
         tmp = self.csv.with_suffix(".tmp")
@@ -63,6 +69,10 @@ class Gallery:
         self.render(rows)
 
     def render(self, rows=None):
+        with self.io_lock:
+            self._render(rows)
+
+    def _render(self, rows=None):
         if rows is None:
             with self.lock:
                 rows = list(self.rows)

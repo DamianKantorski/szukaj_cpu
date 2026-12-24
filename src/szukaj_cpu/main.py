@@ -19,7 +19,7 @@ from .common import DEFAULT_CONF, APP_DIR, STOP, expand, list_segments, log
 from .config import load_config, tool_version
 from .detector import Detector, detect, draw
 from .homekit import HomeKit
-from .events import close_event, load_static, process, save_static
+from .events import close_event, close_expired, load_static, process, save_static
 from .go2rtc import Go2rtc
 from .recorder import Recorder
 from .gallery import Gallery
@@ -186,7 +186,7 @@ def main():
 
     clipper = Clipper(cfg, cams, gallery, det)
     threading.Thread(target=clipper.loop, name="klipy", daemon=True).start()
-    if recorder.cams:
+    if recorder.cams or recorder.idle:
         threading.Thread(target=recorder.loop, name="nagrania", daemon=True).start()
     hk = HomeKit(cfg, cams, g2r)
     hk.start()
@@ -202,18 +202,21 @@ def main():
             item = cam.take()
             if item is not None:
                 busy = True
+                close_expired(cfg, cam, item[0], gallery, clipper)
                 try:
                     process(cfg, det, cam, *item)
                 except Exception:
                     log.exception("[%s] błąd analizy klatki", cam.name)
         now = time.time()
         for cam in cams:
-            if cam.event is not None and now - cam.event["end"] > cfg.gap:
-                close_event(cfg, cam, gallery, clipper)
+            close_expired(cfg, cam, now, gallery, clipper)
             cam.watchdog(now)
         if now - last_cleanup > 3600:
-            gallery.cleanup()
             last_cleanup = now
+            try:
+                gallery.cleanup()
+            except Exception:
+                log.exception("Błąd sprzątania galerii")
         if now - last_stats > 300:
             el = now - last_stats
             for cam in cams:
